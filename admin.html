@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101512"><title>ARM — Contact Inbox</title>
+<style>
+:root{color-scheme:dark;--bg:#101512;--panel:#19221c;--line:#2d3a31;--text:#edf3ed;--muted:#98a69b;--accent:#c6f28b;--danger:#ff8c83}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+button,input{font:inherit}button{cursor:pointer}.wrap{width:min(900px,calc(100% - 32px));margin:0 auto}
+header{border-bottom:1px solid var(--line);padding:17px 0}.bar{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-weight:800;letter-spacing:.05em}.brand span{background:var(--accent);color:#152015;padding:8px 10px;border-radius:9px;margin-right:9px}
+main{padding:45px 0}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:.17em;text-transform:uppercase}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.04em;margin:8px 0}.muted{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:20px;margin-top:22px}
+.btn{border:1px solid var(--line);background:#243128;color:var(--text);padding:9px 13px;border-radius:10px;font-weight:650}.btn.primary{background:var(--accent);color:#152015;border-color:var(--accent)}.btn.danger{color:var(--danger)}.field{display:grid;gap:6px;margin:13px 0}.field label{font-size:12px;color:var(--muted)}input{width:100%;background:#111914;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;outline:none}input:focus{border-color:var(--accent)}
+#login{max-width:390px;margin:55px auto}.hidden{display:none!important}.message{padding:17px 0;border-bottom:1px solid var(--line)}.message:last-child{border:0}.message-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.message h3{font-size:16px;margin:0}.meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.body{white-space:pre-wrap;overflow-wrap:anywhere;margin:13px 0}.tools{display:flex;gap:8px;flex-wrap:wrap}.status{font-size:11px;color:var(--accent);border:1px solid #40513e;border-radius:30px;padding:3px 8px}.empty{color:var(--muted);padding:28px 0;text-align:center}.error{color:var(--danger);font-size:13px}.success{color:var(--accent);font-size:13px}
+</style></head>
+<body>
+<header><div class="wrap bar"><div class="brand"><span>ARM/</span>CONTACT INBOX</div><button id="logout" class="btn hidden">Logout</button></div></header>
+<main class="wrap">
+<section id="login" class="panel">
+<div class="eyebrow">Private admin area</div><h1>Contact inbox.</h1><p class="muted">Login untuk melihat pesan yang dikirim melalui portfolio.</p>
+<form id="loginForm"><div class="field"><label for="password">Admin password</label><input id="password" type="password" autocomplete="current-password" required></div><button class="btn primary" style="width:100%">Login ↗</button><p id="loginError" class="error"></p></form>
+</section>
+<section id="inbox" class="hidden">
+<div class="eyebrow">Portfolio / Messages</div><h1>Pesan masuk.</h1><p class="muted">Semua pesan dari formulir Contact portfolio kamu.</p>
+<div class="panel"><div class="bar"><div><strong id="count">0 pesan</strong><div class="meta">Terbaru ditampilkan lebih dulu</div></div><button class="btn" id="refresh">Refresh ↻</button></div><div id="messages"><div class="empty">Memuat pesan...</div></div></div>
+<p id="notice" class="muted"></p>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);let token=sessionStorage.getItem('arm_inbox_token')||'';
+function showInbox(){ $('#login').classList.add('hidden');$('#inbox').classList.remove('hidden');$('#logout').classList.remove('hidden');loadMessages(); }
+function showLogin(){token='';sessionStorage.removeItem('arm_inbox_token');$('#inbox').classList.add('hidden');$('#logout').classList.add('hidden');$('#login').classList.remove('hidden')}
+async function request(url,options={}){const r=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{}),...(token?{Authorization:'Bearer '+token}:{})}});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||'Request gagal');return data}
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#loginError').textContent='';try{const d=await request('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('#password').value})});token=d.token;sessionStorage.setItem('arm_inbox_token',token);showInbox()}catch(err){$('#loginError').textContent=err.message}});
+$('#logout').onclick=showLogin;$('#refresh').onclick=loadMessages;
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadMessages(){const root=$('#messages');root.innerHTML='<div class="empty">Memuat pesan...</div>';try{const d=await request('/api/messages');$('#count').textContent=d.messages.length+' pesan';if(!d.messages.length){root.innerHTML='<div class="empty">Belum ada pesan masuk.</div>';return}root.innerHTML=d.messages.map(m=>`<article class="message"><div class="message-top"><div><h3>${esc(m.name)}</h3><div class="meta">${esc(m.email)} · ${new Date(m.created_at).toLocaleString('id-ID')}</div></div><span class="status">${m.is_read?'Sudah dibaca':'Baru'}</span></div><p class="body">${esc(m.message)}</p><div class="tools"><button class="btn" onclick="toggleRead(${m.id},${!m.is_read})">${m.is_read?'Tandai belum dibaca':'Tandai dibaca'}</button><a class="btn" href="mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: Pesan dari portfolio')}">Balas email ↗</a><button class="btn danger" onclick="deleteMessage(${m.id})">Hapus</button></div></article>`).join('')}catch(err){root.innerHTML='<div class="empty error">'+esc(err.message)+'</div>';if(err.message.toLowerCase().includes('login'))showLogin()}}
+async function toggleRead(id,is_read){try{await request('/api/messages',{method:'PATCH',body:JSON.stringify({id,is_read})});loadMessages()}catch(e){alert(e.message)}}
+async function deleteMessage(id){if(!confirm('Hapus pesan ini secara permanen?'))return;try{await request('/api/messages',{method:'DELETE',body:JSON.stringify({id})});loadMessages()}catch(e){alert(e.message)}}
+window.toggleRead=toggleRead;window.deleteMessage=deleteMessage;
+if(token)showInbox();
+</script></body></html>
